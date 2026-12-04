@@ -1,19 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import GooeyNav from '@/components/GooeyNav';
 import GlowCursor from '@/components/GlowCursor';
 import HalftoneReveal from '@/components/HalftoneReveal';
 import LogoLoop from '@/components/LogoLoop';
 import ReflectiveCard from '@/components/ReflectiveCard';
-import SwipeRow from '@/components/SwipeRow';
 import AccordionGallery from '@/components/AccordionGallery';
-import FlipCard from '@/components/FlipCard';
 import FolderFloat from '@/components/FolderFloat';
 import SpecularButton from '@/components/SpecularButton';
-import BranchedMenu, { LEADERSHIP_ITEMS } from '@/components/BranchedMenu.jsx';
+import SheetProjects from '@/components/SheetProjects';
+import BranchedMenu from '@/components/BranchedMenu.jsx';
 import { profile } from '@/data/profile';
 import { certifications } from '@/data/certifications';
+import { useSheetPortfolio } from '@/hooks/useSheetPortfolio';
+import type { SheetPortfolioFallbacks } from '@/hooks/useSheetPortfolio';
 
 
 const NAV_ITEMS = [
@@ -25,13 +26,6 @@ const NAV_ITEMS = [
   { label: 'Sports', href: '#sports' },
   { label: 'Contact', href: '#contact' },
 ];
-
-const TOOL_LOGOS = profile.skills.map(skill => ({
-  node: <span className="tech-token">{skill.label}</span>,
-  title: skill.label,
-  ariaLabel: skill.label,
-  hoverColor: '#b9f279',
-}));
 
 const VOLUNTEER_GALLERY = [
   { image: './images/volunteering/111.webp', label: 'Kokila Rawaya 2025', alt: 'Ashen with teammates at an AIESEC Legacy event' },
@@ -86,9 +80,69 @@ const LEADERSHIP_DETAILS: Record<string, { title: string; organization: string; 
   }
 };
 
+const FALLBACK_SHEET_CONTENT: SheetPortfolioFallbacks = {
+  about: {
+    displayName: profile.displayName,
+    summary: profile.summary,
+    headline: profile.headline,
+    heroTitle: 'Ideas into',
+    heroAccent: 'impact.',
+    location: profile.location,
+    githubHandle: profile.githubHandle,
+    githubUrl: profile.githubUrl,
+  },
+  skills: profile.skills,
+  certifications,
+  experience: [
+    { category: 'Education', period: '2025–present', title: profile.education[0].degree, organization: profile.education[0].institution, details: profile.education[0].period, url: 'https://www.sliit.lk/study/find-a-program/bsc-hons-in-data-science' },
+    { category: 'Work', period: 'Customer Experience', title: 'Customer Relationship Executive', organization: 'Bellvantage (Pvt) Ltd · Central Bank support', details: '', url: 'https://www.bellvantage.com/' },
+    { category: 'Education', period: 'A/L · 2021/22', title: 'D.M.C. College', organization: 'Combined Mathematics · Physics · Chemistry', details: '', url: 'https://demazenodcollege.com/' },
+    { category: 'Education', period: 'O/L · 2018', title: 'D.M.C. College', organization: 'A-4 · B-5', details: '', url: 'https://demazenodcollege.com/' },
+  ],
+  volunteerRoles: Object.entries(LEADERSHIP_DETAILS).map(([id, details]) => ({
+    id,
+    title: details.title,
+    organization: details.organization,
+    period: details.period,
+    status: details.status ?? '',
+    summary: details.summary,
+    highlights: details.highlights,
+  })),
+  volunteerImages: VOLUNTEER_GALLERY,
+  sports: [
+    { category: 'Swimming', title: 'School squad & competitions', summary: 'Swam for D.M.C. College, competing at school and external events, including island-wide tournaments.' },
+    { category: 'MMA', title: 'Training in mixed martial arts', summary: 'Building consistency, fitness and focus through MMA training.' },
+  ],
+  contacts: [
+    { label: 'GitHub', url: profile.githubUrl },
+    { label: 'LinkedIn', url: 'https://www.linkedin.com/in/ashen-gamage223/' },
+    { label: 'Behance', url: 'https://www.behance.net/ashengamage223' },
+    { label: 'Email', url: 'mailto:ashengamage223@gmail.com' },
+  ],
+};
+
 export default function HomePage() {
   const [navIndex, setNavIndex] = useState(0);
   const [activeRole, setActiveRole] = useState('campaign-manager-2026');
+  const sheetContent = useSheetPortfolio(FALLBACK_SHEET_CONTENT);
+  const { about } = sheetContent;
+  const githubUrl = sheetContent.contacts.find(contact => contact.label.toLowerCase() === 'github')?.url ?? about.githubUrl;
+  const toolLogos = useMemo(() => sheetContent.skills.map(skill => ({
+    node: <span className="tech-token">{skill.label}</span>,
+    title: skill.label,
+    ariaLabel: skill.label,
+    hoverColor: '#b9f279',
+  })), [sheetContent.skills]);
+  const volunteerMenuItems = useMemo(() => {
+    const groups = new Map<string, { value: string; label: string }[]>();
+    for (const role of sheetContent.volunteerRoles) {
+      const children = groups.get(role.organization) ?? [];
+      children.push({ value: role.id, label: role.title });
+      groups.set(role.organization, children);
+    }
+    return [...groups].map(([label, children]) => ({ label, children }));
+  }, [sheetContent.volunteerRoles]);
+  const activeVolunteerRole = sheetContent.volunteerRoles.find(role => role.id === activeRole) ?? sheetContent.volunteerRoles[0];
 
   const scrollTo = (selector: string) => {
     document.querySelector(selector)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -109,7 +163,7 @@ export default function HomePage() {
       <header className="site-header">
         <a className="wordmark" href="#about" aria-label="Ashen Gamage, home">
           <span className="wordmark-mark">AG</span>
-          <span>Ashen Gamage</span>
+          <span>{about.displayName}</span>
         </a>
         <GooeyNav
           items={NAV_ITEMS}
@@ -119,18 +173,23 @@ export default function HomePage() {
             if (item.href) scrollTo(item.href);
           }}
         />
-        <span className="header-note">Sri Lanka · UTC +5:30</span>
+        <span className="header-note">{about.location} · UTC +5:30</span>
       </header>
 
       <div className="page-content">
+        {sheetContent.errors.length ? (
+          <p className="sheet-project-message sheet-project-error" role="status">
+            Couldn’t load these Google Sheet tabs: {sheetContent.errors.join(', ')}. Showing the saved portfolio content for those sections.
+          </p>
+        ) : null}
         <section className="hero" id="about">
           <div>
-            <p className="eyebrow">Data science · software · curious by design</p>
-            <h1>Ideas into <span>impact.</span></h1>
-            <p className="hero-copy">{profile.summary}</p>
+            <p className="eyebrow">{about.headline}</p>
+            <h1>{about.heroTitle} <span>{about.heroAccent}</span></h1>
+            <p className="hero-copy">{about.summary}</p>
             <div className="hero-actions">
               <SpecularButton size="md" onClick={() => scrollTo('#projects')}>Explore my work <span className="arrow">↘</span></SpecularButton>
-              <a className="text-link" href={profile.githubUrl} target="_blank" rel="noreferrer">GitHub <span className="arrow">↗</span></a>
+              <a className="text-link" href={githubUrl} target="_blank" rel="noreferrer">GitHub <span className="arrow">↗</span></a>
             </div>
           </div>
           <div className="hero-card-wrap">
@@ -148,7 +207,7 @@ export default function HomePage() {
               />
               <div className="hero-art-caption">
                 <span className="hero-art-label">DATA · DESIGN · BUILD</span>
-                <span className="hero-art-name">{profile.displayName}</span>
+                <span className="hero-art-name">{about.displayName}</span>
               </div>
             </div>
           </div>
@@ -157,7 +216,7 @@ export default function HomePage() {
         <section className="tool-loop" aria-label="Tools and technologies">
           <div className="tool-loop-heading"><span>CURIOUS WITH</span><span>DRAG TO EXPLORE ↔</span></div>
           <LogoLoop
-            logos={TOOL_LOGOS}
+            logos={toolLogos}
             speed={34}
             direction="left"
             logoHeight={30}
@@ -175,34 +234,7 @@ export default function HomePage() {
             <div><p className="eyebrow">Selected work</p><h2>Projects with purpose.</h2></div>
             <span className="section-index">01 / PROJECTS</span>
           </div>
-          <div className="project-notes">
-            <div className="project-notes-heading">
-              <span>PROJECT NOTES</span>
-              <span>Flip a card for details ↻</span>
-            </div>
-            <div className="project-notes-grid">
-              {profile.projects.map((project, index) => (
-                <FlipCard
-                  key={project.title}
-                  width={320}
-                  height={270}
-                  front={(
-                    <div className="project-note-face project-note-face--reflective">
-                      <div className="project-topline"><span>{project.category}</span><span className="project-number">0{index + 1}</span></div>
-                      <div><h3 className="project-title">{project.title}</h3><span className="project-prompt">Flip for summary & tools ↻</span></div>
-                    </div>
-                  )}
-                  back={
-                    <div className="project-note-back">
-                      <span className="project-number">0{index + 1} / NOTES</span>
-                      <p>{project.summary}</p>
-                      <div className="project-stack">{project.stack.map(item => <span key={item}>{item}</span>)}</div>
-                    </div>
-                  }
-                />
-              ))}
-            </div>
-          </div>
+          <SheetProjects fallbackProjects={profile.projects} />
         </section>
 
         <section className="section" id="skills">
@@ -213,7 +245,7 @@ export default function HomePage() {
           <div className="skills-layout">
             <p className="skills-copy">A growing set of tools for turning raw data into clear decisions, and ideas into useful products.</p>
             <div className="skills-folder">
-              <FolderFloat label="Open the toolkit" items={profile.skills} trigger="click" closeOnSelect={false} />
+              <FolderFloat label="Open the toolkit" items={sheetContent.skills} trigger="click" closeOnSelect={false} />
             </div>
           </div>
         </section>
@@ -223,9 +255,9 @@ export default function HomePage() {
             <div><p className="eyebrow">Learning in progress</p><h2>Certifications.</h2></div>
             <span className="section-index">03 / CERTIFICATIONS</span>
           </div>
-          {certifications.length ? (
+          {sheetContent.certifications.length ? (
             <div className="certifications-grid">
-              {certifications.map(certification => (
+              {sheetContent.certifications.map(certification => (
                 <article className="certification-card" key={`${certification.name}-${certification.issuer}`}>
                   <span className="experience-period">{certification.date}</span>
                   <h3>{certification.name}</h3>
@@ -235,7 +267,7 @@ export default function HomePage() {
               ))}
             </div>
           ) : (
-            <div className="certification-empty"><span className="certification-mark" aria-hidden="true">+</span><div><h3>No certifications added yet</h3><p>This section is ready. Add future certificates to <code>src/data/certifications.ts</code> and they’ll appear here.</p></div></div>
+            <div className="certification-empty"><span className="certification-mark" aria-hidden="true">+</span><div><h3>No certifications added yet</h3><p>Add certifications to the <code>Certifications</code> sheet tab to display them here.</p></div></div>
           )}
         </section>
 
@@ -246,80 +278,21 @@ export default function HomePage() {
           </div>
           <div className="experience-layout">
             <div className="experience-list">
-              <SwipeRow
-                label="Education at SLIIT"
-                height={108}
-                actionWidth={96}
-                actionColor="#b9f279"
-                drawerColor="#252a32"
-                rowColor="#14171c"
-                textColor="#f5f6f2"
-                haptic={false}
-                actions={[{ id: 'sliit', label: 'SLIIT', onSelect: () => window.open('https://www.sliit.lk/study/find-a-program/bsc-hons-in-data-science', '_blank', 'noopener,noreferrer') }]}
-              >
-                <div className="experience-swipe-content"><span className="experience-period">UNDERGRADUATE</span><h3>{profile.education[0].degree}</h3><p>{profile.education[0].institution}</p></div>
-              </SwipeRow>
-              <SwipeRow
-                label="Customer Experience at Bellvantage"
-                height={108}
-                actionWidth={96}
-                actionColor="#b9f279"
-                drawerColor="#252a32"
-                rowColor="#14171c"
-                textColor="#f5f6f2"
-                haptic={false}
-                actions={[{ id: 'bellvantage', label: 'Bellvantage', onSelect: () => window.open('https://www.bellvantage.com/', '_blank', 'noopener,noreferrer') }]}
-              >
-                <div className="experience-swipe-content">
-                  <span className="experience-period">CUSTOMER EXPERIENCE</span>
-                  <h3>Customer Relationship Executive</h3>
-                  <p>Bellvantage (Pvt) Ltd · Central Bank support</p>
-                </div>
-              </SwipeRow>
-              <SwipeRow
-                label="A/L Education at D.M.C. College"
-                height={108}
-                actionWidth={96}
-                actionColor="#b9f279"
-                drawerColor="#252a32"
-                rowColor="#14171c"
-                textColor="#f5f6f2"
-                haptic={false}
-                actions={[{ id: 'dmc', label: 'DMC', onSelect: () => window.open('https://demazenodcollege.com/', '_blank', 'noopener,noreferrer') }]}
-              >
-                <div className="experience-swipe-content">
-                  <span className="experience-period">A/L · 2021/22</span>
-                  <h3>D.M.C. College</h3>
-                  <p>Combined Mathematics · Physics · Chemistry</p>
-                </div>
-              </SwipeRow>
-
-              <SwipeRow
-                label="A/L Education at D.M.C. College"
-                height={108}
-                actionWidth={96}
-                actionColor="#b9f279"
-                drawerColor="#252a32"
-                rowColor="#14171c"
-                textColor="#f5f6f2"
-                haptic={false}
-                actions={[{ id: 'dmc', label: 'DMC', onSelect: () => window.open('https://demazenodcollege.com/', '_blank', 'noopener,noreferrer') }]}
-              >
-                <div className="experience-swipe-content">
-                  <span className="experience-period">O/L · 2018</span>
-                  <h3>D.M.C. College</h3>
-                  <p>· A-4   · B-5</p>
-                </div>
-              </SwipeRow>
-
+              {sheetContent.experience.map((item, index) => (
+                <article className="experience-row" key={`${item.title}-${item.period}-${index}`}>
+                  <span className="experience-period">{item.period || item.category}</span>
+                  <div><h3 className="experience-role">{item.title}</h3><span className="experience-org">{item.organization}</span></div>
+                  {item.url ? <a className="text-link" href={item.url} target="_blank" rel="noreferrer">Details <span className="arrow">↗</span></a> : <span className="experience-org">{item.details}</span>}
+                </article>
+              ))}
             </div>
             <ReflectiveCard
-              name={profile.displayName}
-              role={profile.headline}
+              name={about.displayName}
+              role={about.headline}
               badge="SLIIT · Data Science"
               status="Open to internships"
               idLabel="GITHUB"
-              idValue={profile.githubHandle}
+              idValue={about.githubHandle}
               tint="#b9f279"
               width={280}
               height={360}
@@ -336,28 +309,33 @@ export default function HomePage() {
           </div>
           <div className="leadership-layout">
             <BranchedMenu
-              items={LEADERSHIP_ITEMS}
+              key={volunteerMenuItems.map(group => group.children.map(child => child.value).join(',')).join('|')}
+              items={volunteerMenuItems}
               defaultOpen={0}
-              defaultActive={activeRole}
+              defaultActive={activeVolunteerRole?.id ?? ''}
               onSelect={(value: string) => setActiveRole(value)}
               width={410}
               rowHeight={44}
               accentColor="#b9f279"
             />
-            <article className="leadership-detail" aria-live="polite">
-              <div className="leadership-detail-topline">
-                <span className="experience-period">{LEADERSHIP_DETAILS[activeRole].period}</span>
-                {LEADERSHIP_DETAILS[activeRole].status ? <span className="current-badge">CURRENT</span> : null}
-              </div>
-              <h3>{LEADERSHIP_DETAILS[activeRole].title}</h3>
-              <p className="leadership-organization">{LEADERSHIP_DETAILS[activeRole].organization}</p>
-              <p className="leadership-summary">{LEADERSHIP_DETAILS[activeRole].summary}</p>
-              <ul>{LEADERSHIP_DETAILS[activeRole].highlights.map(item => <li key={item}>{item}</li>)}</ul>
-            </article>
+            {activeVolunteerRole ? (
+              <article className="leadership-detail" aria-live="polite">
+                <div className="leadership-detail-topline">
+                  <span className="experience-period">{activeVolunteerRole.period}</span>
+                  {activeVolunteerRole.status ? <span className="current-badge">{activeVolunteerRole.status}</span> : null}
+                </div>
+                <h3>{activeVolunteerRole.title}</h3>
+                <p className="leadership-organization">{activeVolunteerRole.organization}</p>
+                <p className="leadership-summary">{activeVolunteerRole.summary}</p>
+                {activeVolunteerRole.highlights.length ? <ul>{activeVolunteerRole.highlights.map(item => <li key={item}>{item}</li>)}</ul> : null}
+              </article>
+            ) : (
+              <article className="leadership-detail"><h3>No volunteering entries yet</h3><p className="leadership-summary">Add role rows to the Volunteering sheet tab.</p></article>
+            )}
           </div>
           <h3 className="gallery-subheading">Volunteering moments <span>Choose a panel to explore ↔</span></h3>
           <AccordionGallery
-            items={VOLUNTEER_GALLERY}
+            items={sheetContent.volunteerImages}
             defaultIndex={0}
             height={330}
             gap={12}
@@ -377,23 +355,29 @@ export default function HomePage() {
             <span className="section-index">06 / SPORTS</span>
           </div>
           <div className="sports-grid">
-            <article className="sports-card"><span className="experience-period">S W I M M I N G</span><h3>School squad & competitions</h3><p>Swam for D.M.C. College, competing at school and external events, including island-wide tournaments.</p></article>
-            <article className="sports-card"><span className="experience-period">M M A </span><h3>Training in mixed martial arts</h3><p>Building consistency, fitness and focus through MMA training.</p></article>
+            {sheetContent.sports.map((sport, index) => (
+              <article className="sports-card" key={`${sport.title}-${index}`}>
+                <span className="experience-period">{sport.category}</span>
+                <h3>{sport.title}</h3>
+                <p>{sport.summary}</p>
+              </article>
+            ))}
           </div>
         </section>
 
         <section className="section contact" id="contact">
           <div><p className="eyebrow">Have a good challenge?</p><h2>Let’s make something <span>matter.</span></h2></div>
           <div className="contact-links">
-            <a className="text-link" href={profile.githubUrl} target="_blank" rel="noreferrer">GitHub <span className="arrow">↗</span></a>
-            <a className="text-link" href={`https://www.linkedin.com/in/ashen-gamage223/?keywords=${encodeURIComponent(profile.displayName)}`} target="_blank" rel="noreferrer">LinkedIn <span className="arrow">↗</span></a>
-            <a className="text-link" href="https://www.behance.net/ashengamage223" target="_blank" rel="noreferrer">Behance <span className="arrow">↗</span></a>
-            <a className="text-link" href="mailto:ashengamage223@gmail.com">Email <span className="arrow">↗</span></a>
+            {sheetContent.contacts.map(contact => (
+              <a className="text-link" key={contact.label} href={contact.url} target={contact.url.startsWith('mailto:') ? undefined : '_blank'} rel={contact.url.startsWith('mailto:') ? undefined : 'noreferrer'}>
+                {contact.label} <span className="arrow">↗</span>
+              </a>
+            ))}
           </div>
         </section>
       </div>
 
-      <footer className="site-footer"><span>© {new Date().getFullYear()} {profile.displayName}</span><span>Built with curiosity in Sri Lanka</span></footer>
+      <footer className="site-footer"><span>© {new Date().getFullYear()} {about.displayName}</span><span>Built with curiosity in {about.location}</span></footer>
     </main>
     </GlowCursor>
   );
